@@ -159,3 +159,7 @@ curl "http://localhost:8000/api/search?q=domain&limit=10"
 | FR-8 | Статистика на главной | Желательно | Уже есть |
 | FR-9 | Поддержка RU/EN | Обязательно | Уже есть |
 | FR-10 | Защита админки | Желательно | Уже есть |
+
+# Запуск тестов (после запуская в корне)
+
+docker compose exec backend pytest tests/test_api.py -v

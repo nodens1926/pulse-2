@@ -10,6 +10,7 @@ from schemas import SiteCreate, SiteResponse, SearchRequest, SearchResponse, Sea
 from tasks import index_site, recalculate_all
 from ml import search, find_similar_pages
 from config import DATABASE_URL
+from fastapi import Query
 
 # СОЗДАЁМ ТАБЛИЦЫ ПРИ ЗАПУСКЕ
 from database import Base
@@ -53,7 +54,11 @@ def add_site(site: SiteCreate, background_tasks: BackgroundTasks, db: Session = 
     return db_site
 
 @app.get("/api/search", response_model=SearchResponse)
-def search_pages(q: str, limit: int = 10, db: Session = Depends(get_db)):
+def search_pages(
+    q: str,
+    limit: int = Query(10, ge=0, le=100),  # ge=0 — больше или равно 0
+    db: Session = Depends(get_db)
+):
     """Поиск по запросу"""
     if not q.strip():
         return SearchResponse(results=[], total=0)
