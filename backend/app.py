@@ -1,20 +1,20 @@
-from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
+from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks, Query
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from datetime import datetime
 import logging
+import os
 
-from database import get_db, engine
+from database import get_db, engine, Base
 from models import Site, Page
 from schemas import SiteCreate, SiteResponse, SearchRequest, SearchResponse, SearchResult, StatusResponse
 from tasks import index_site, recalculate_all
 from ml import search, find_similar_pages
 from config import DATABASE_URL
-from fastapi import Query
 
-# СОЗДАЁМ ТАБЛИЦЫ ПРИ ЗАПУСКЕ
-from database import Base
-Base.metadata.create_all(bind=engine)
+# Создаём таблицы только если мы не в тестовой среде
+if os.getenv("TESTING") != "true":
+    Base.metadata.create_all(bind=engine)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

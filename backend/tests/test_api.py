@@ -1,3 +1,6 @@
+import os
+os.environ["TESTING"] = "true"
+
 import pytest
 from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
