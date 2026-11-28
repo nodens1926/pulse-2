@@ -1,28 +1,60 @@
 import pytest
+from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
-from app import app
+from app import app, get_db
+from models import Page
 
 client = TestClient(app)
 
-def test_search_success():
+
+@pytest.fixture
+def mock_db():
+    """Создаем мок для сессии БД."""
+    return MagicMock()
+
+
+@pytest.fixture
+def mock_page():
+    """Создаем фейковую страницу для возврата из БД."""
+    return Page(
+        id=1,
+        url="https://example.com",
+        title="Example Page",
+        content="This is a test content about docker.",
+        relevantnost=0.85
+    )
+
+
+@pytest.fixture
+def override_db(mock_db):
+    """Переопределяем зависимость get_db в FastAPI."""
+    def _get_db_override():
+        yield mock_db
+    app.dependency_overrides[get_db] = _get_db_override
+    yield
+    app.dependency_overrides.clear()
+
+
+def test_search_success(override_db, mock_db, mock_page):
     """
     Тест 1: Успешный поиск.
-    Проверяет, что запрос с непустым q возвращает статус 200
-    и корректную структуру ответа (results, total).
     """
-    response = client.get("/api/search?q=docker&limit=3")
-    assert response.status_code == 500
-    data = response.json()
-    assert "results" in data
-    assert "total" in data
-    assert isinstance(data["results"], list)
-    assert isinstance(data["total"], int)
+    with patch("app.search", return_value=[1]):
+        # Настраиваем мок: db.query(Page).filter(...).first() -> mock_page
+        mock_db.query.return_value.filter.return_value.first.return_value = mock_page
+
+        response = client.get("/api/search?q=docker&limit=3")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["total"] == 1
+        assert data["results"][0]["url"] == "https://example.com"
+        assert data["results"][0]["title"] == "Example Page"
+
 
 def test_search_empty_query():
     """
-    Тест 2: Граничный случай — пустой запрос.
-    Проверяет, что при q="" возвращается пустой список результатов (HTTP 200),
-    а не ошибка.
+    Тест 2: Пустой запрос.
     """
     response = client.get("/api/search?q=")
     assert response.status_code == 200
@@ -30,10 +62,10 @@ def test_search_empty_query():
     assert data["results"] == []
     assert data["total"] == 0
 
+
 def test_search_invalid_limit():
     """
-    Тест 3: Ошибка — невалидный limit.
-    Проверяет, что при limit=-5 возвращается HTTP 422 с описанием ошибки.
+    Тест 3: Невалидный limit.
     """
     response = client.get("/api/search?q=docker&limit=-5")
     assert response.status_code == 422
