@@ -1,19 +1,20 @@
-from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
+from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks, Query
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from datetime import datetime
 import logging
+import os
 
-from database import get_db, engine
+from database import get_db, engine, Base
 from models import Site, Page
 from schemas import SiteCreate, SiteResponse, SearchRequest, SearchResponse, SearchResult, StatusResponse
 from tasks import index_site, recalculate_all
 from ml import search, find_similar_pages
 from config import DATABASE_URL
 
-# СОЗДАЁМ ТАБЛИЦЫ ПРИ ЗАПУСКЕ
-from database import Base
-Base.metadata.create_all(bind=engine)
+# Создаём таблицы только если мы не в тестовой среде
+if os.getenv("TESTING") != "true":
+    Base.metadata.create_all(bind=engine)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -53,7 +54,11 @@ def add_site(site: SiteCreate, background_tasks: BackgroundTasks, db: Session = 
     return db_site
 
 @app.get("/api/search", response_model=SearchResponse)
-def search_pages(q: str, limit: int = 10, db: Session = Depends(get_db)):
+def search_pages(
+    q: str,
+    limit: int = Query(10, ge=0, le=100),  # ge=0 — больше или равно 0
+    db: Session = Depends(get_db)
+):
     """Поиск по запросу"""
     if not q.strip():
         return SearchResponse(results=[], total=0)
