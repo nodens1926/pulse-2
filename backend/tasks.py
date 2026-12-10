@@ -127,6 +127,8 @@ def index_page(url, site_id):
         db.close()
 
 
+from celery import chord, group
+
 @celery_app.task
 def index_site(site_id):
     """Индексация сайта (главная + до MAX_PAGES_PER_SITE страниц)"""
@@ -154,33 +156,22 @@ def index_site(site_id):
         # Парсим главную страницу
         soup = BeautifulSoup(response.content, 'html.parser')
         
-        # Индексируем главную страницу
-        main_result = index_page.delay(site.url, site_id)
-        
         # Извлекаем ссылки для дальнейшей индексации
         links = extract_links(soup, site.url)
         logger.info(f"Найдено {len(links)} внутренних ссылок на {site.url}")
         
-        # Индексируем найденные страницы (ограничиваем количество)
+        # Список задач для индексации страниц (главная + найденные ссылки)
         page_tasks = []
-        for link in list(links)[:MAX_PAGES_PER_SITE - 1]:  # -1 потому что главная уже индексируется
-            task = index_page.delay(link, site_id)
-            page_tasks.append(task)
+        page_tasks.append(index_page.s(site.url, site_id))  # главная
+        for link in list(links)[:MAX_PAGES_PER_SITE - 1]:
+            page_tasks.append(index_page.s(link, site_id))
             logger.info(f"Поставлена в очередь: {link}")
         
-        # Обновляем статус сайта
-        pages_count = db.query(Page).filter(Page.site_id == site_id).count()
+        # Создаем группу задач и колбэк для пересчета после завершения всех
+        job = chord(page_tasks)(recalculate_all.s(site_id))
         
-        # Пересчитываем TF-IDF после индексации всех страниц
-        calculate_tfidf(db)
-        compute_embeddings(db)
-        
-        site.status = "indexed"
-        site.last_crawled = datetime.now()
-        db.commit()
-        
-        logger.info(f"Сайт {site.url} проиндексирован, страниц: {pages_count}")
-        return {"status": "success", "pages_indexed": pages_count}
+        logger.info(f"Задачи индексации поставлены в очередь для сайта {site.url}")
+        return {"status": "queued", "pages": len(page_tasks)}
         
     except Exception as e:
         logger.error(f"Ошибка индексации сайта {site_id}: {e}")
@@ -193,24 +184,25 @@ def index_site(site_id):
 
 
 @celery_app.task
-def recalculate_all():
-    """Пересчет всех индексов"""
+def recalculate_all(site_id=None):
+    """Пересчет всех индексов и обновление статуса сайта (если указан)"""
     db = SessionLocal()
     try:
         calculate_tfidf(db)
         compute_embeddings(db)
         
-        # === ДОБАВЛЯЕМ ЭТОТ БЛОК ===
+        if site_id:
+            site = db.query(Site).filter(Site.id == site_id).first()
+            if site:
+                site.status = "indexed"
+                site.last_crawled = datetime.now()
+                db.commit()
+        
         # Перезагружаем глобальные переменные в бекенде
         try:
-            response = requests.post('http://backend:8000/api/reload', timeout=5)
-            if response.status_code == 200:
-                logger.info("Глобальные переменные перезагружены после реиндекса")
-            else:
-                logger.warning(f"Ошибка перезагрузки: {response.status_code}")
+            requests.post('http://backend:8000/api/reload', timeout=5)
         except Exception as e:
             logger.warning(f"Не удалось перезагрузить переменные: {e}")
-        # ============================
             
         return {"status": "success"}
     finally:

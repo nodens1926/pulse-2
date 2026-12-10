@@ -74,3 +74,31 @@ def test_search_invalid_limit():
     assert response.status_code == 422
     data = response.json()
     assert "detail" in data
+    
+def test_add_site_triggers_indexing(mock_db):
+    """
+    Тест проверяет, что при добавлении сайта вызывается задача index_site.
+    """
+    with patch("app.index_site") as mock_index_site:
+        def _get_db_override():
+            yield mock_db
+        app.dependency_overrides[get_db] = _get_db_override
+        
+        # Настраиваем мок, чтобы сайт не существовал
+        mock_db.query.return_value.filter.return_value.first.return_value = None
+        mock_db.add.return_value = None
+        mock_db.commit.return_value = None
+        
+        # Создаем фейковый сайт для возврата
+        from models import Site
+        fake_site = Site(id=1, url="https://example.com", name="Example", status="pending")
+        mock_db.refresh.return_value = None
+        
+        # Патчим, чтобы add_site вернул fake_site
+        with patch("app.Site", return_value=fake_site):
+            response = client.post("/api/sites", json={"url": "https://example.com", "name": "Example"})
+        
+        assert response.status_code == 200
+        mock_index_site.delay.assert_called_once()
+        
+        app.dependency_overrides.clear()
