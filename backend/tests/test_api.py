@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
 from app import app, get_db
 from models import Page
+from datetime import datetime
 
 client = TestClient(app)
 
@@ -74,7 +75,7 @@ def test_search_invalid_limit():
     assert response.status_code == 422
     data = response.json()
     assert "detail" in data
-    
+
 def test_add_site_triggers_indexing(mock_db):
     """
     Тест проверяет, что при добавлении сайта вызывается задача index_site.
@@ -91,7 +92,13 @@ def test_add_site_triggers_indexing(mock_db):
         
         # Создаем фейковый сайт для возврата
         from models import Site
-        fake_site = Site(id=1, url="https://example.com", name="Example", status="pending")
+        fake_site = Site(
+            id=1,
+            url="https://example.com",
+            name="Example",
+            status="pending",
+            date_added=datetime.now()  # <-- добавляем дату
+        )
         mock_db.refresh.return_value = None
         
         # Патчим, чтобы add_site вернул fake_site
