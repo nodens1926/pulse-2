@@ -168,7 +168,7 @@ def index_site(site_id):
             logger.info(f"Поставлена в очередь: {link}")
         
         # Создаем группу задач и колбэк для пересчета после завершения всех
-        job = chord(page_tasks)(recalculate_all.s(site_id))
+        job = chord(page_tasks)(recalculate_all.s(site_id=site_id))
         
         logger.info(f"Задачи индексации поставлены в очередь для сайта {site.url}")
         return {"status": "queued", "pages": len(page_tasks)}
@@ -184,7 +184,7 @@ def index_site(site_id):
 
 
 @celery_app.task
-def recalculate_all(site_id=None):
+def recalculate_all(results=None, site_id=None):
     """Пересчет всех индексов и обновление статуса сайта (если указан)"""
     db = SessionLocal()
     try:
