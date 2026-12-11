@@ -14,7 +14,7 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
-COPY .htpasswd /etc/nginx/.htpasswd
+RUN echo 'admin:$2y$12$GzPMzfEEh2P.J8rqDkD2LuC0t6KIY13qNKN1Hj2iprdxwhNys9NXu' > /etc/nginx/.htpasswd
 
 EXPOSE 80
 
