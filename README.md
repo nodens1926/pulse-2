@@ -163,3 +163,27 @@ curl "http://localhost:8000/api/search?q=domain&limit=10"
 # Запуск тестов (после запуская в корне)
 
 docker compose exec backend pytest tests/test_api.py -v
+
+# Запуск через Docker Compose (два режима)
+
+## Режим 1: Штатный запуск приложения
+
+Запускает все сервисы (backend, frontend, postgres, redis, worker):
+
+    docker compose up --build
+
+После запуска откройте:
+
+- Главная страница: http://localhost
+- Админка: http://localhost/admin
+- Swagger: http://localhost:8000/docs
+
+## Режим 2: Запуск автотестов
+
+Запускает только контейнер с тестами (сервис tests), который выполняет pytest и завершается:
+
+    docker compose run --build --rm -T tests
+
+Ожидаемый результат: все 4 теста проходят, контейнер завершается с кодом 0.
+
+**Важно:** перед запуском тестов убедитесь, что сервисы postgres и redis запущены (они поднимутся автоматически, так как у tests есть depends_on).
