@@ -97,6 +97,29 @@ services:
       - pulse-network
     restart: unless-stopped
 
+   # 6. Tests — однократный прогон автотестов
+  tests:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pulse-tests
+    profiles: ["test"]
+    environment:
+      DATABASE_URL: postgresql://pulse:pulse123@postgres:5432/pulse
+      REDIS_URL: redis://redis:6379/0
+      PYTHONPATH: /app
+      TESTING: "true"
+    volumes:
+      - ./backend:/app
+    command: pytest tests/test_api.py -v
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - pulse-network
+
 # Volumes и Networks
 volumes:
   postgres_data:
